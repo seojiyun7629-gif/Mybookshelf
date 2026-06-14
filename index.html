@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>북 쉘프 다이어리 - 나만의 독서 기록장</title>
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400;1,500&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+  
+  <!-- PapaParse for CSV parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-container">
+        <div class="logo-area">
+          <i data-lucide="book-open" class="logo-icon"></i>
+          <div>
+            <h1>Book Shelf Diary</h1>
+            <p class="subtitle">나의 생각과 기록을 담아 기억 속에 소장하는 서재</p>
+          </div>
+        </div>
+        
+        <!-- Folder Connection Widget -->
+        <div class="folder-widget" id="folderWidget">
+          <button id="btnConnectFolder" class="btn btn-primary">
+            <i data-lucide="folder-open"></i>
+            <span>라이브러리 폴더 연결하기</span>
+          </button>
+          <div id="folderStatus" class="folder-status hidden">
+            <i data-lucide="folder-check" class="status-icon success"></i>
+            <div class="folder-info">
+              <span class="folder-name" id="connectedFolderName">연결된 폴더명</span>
+              <span class="sync-time" id="lastSyncTime">동기화 완료</span>
+            </div>
+            <button id="btnDisconnectFolder" class="btn btn-icon-only" title="연결 해제">
+              <i data-lucide="log-out"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- Welcome Screen (When folder is not connected) -->
+      <section id="welcomeScreen" class="welcome-screen">
+        <div class="welcome-card">
+          <div class="welcome-icon-wrapper">
+            <i data-lucide="library" class="welcome-icon"></i>
+          </div>
+          <h2>나만의 감성 책장에 독서 기록을 보관하세요</h2>
+          <p>
+            이 사이트는 순수 정적 웹사이트로, 사용자의 데이터가 외부 서버에 전송되지 않습니다. <br>
+            지정한 로컬 폴더 내의 <strong>CSV 파일(books.csv)</strong> 및 <strong>커버 이미지 폴더(covers/)</strong>와 직접 동기화하여 안전하게 저장됩니다.
+          </p>
+          
+          <div class="guide-steps">
+            <div class="step">
+              <span class="step-num">1</span>
+              <h3>폴더 선택</h3>
+              <p>기록을 보관할 PC의 폴더를 선택합니다.</p>
+            </div>
+            <div class="step">
+              <span class="step-num">2</span>
+              <h3>책 추가 & 표지 검색</h3>
+              <p>도서 정보 입력 및 책 표지를 자동 검색/생성합니다.</p>
+            </div>
+            <div class="step">
+              <span class="step-num">3</span>
+              <h3>다이어리 감상</h3>
+              <p>나무 책장에 꽂힌 내 책들을 확인하고 독후감을 읽습니다.</p>
+            </div>
+          </div>
+          
+          <button id="btnStartGuide" class="btn btn-primary btn-large">
+            <i data-lucide="folder-heart"></i>
+            <span>폴더를 지정해 시작하기</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Main Dashboard (When folder is connected) -->
+      <section id="dashboardScreen" class="dashboard-screen hidden">
+        <!-- Stats and Controls Bar -->
+        <div class="dashboard-toolbar">
+          <!-- Statistics Card -->
+          <div class="stats-card">
+            <div class="stat-item">
+              <span class="stat-label">읽은 책</span>
+              <span class="stat-value" id="statBookCount">0 <span class="unit">권</span></span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item">
+              <span class="stat-label">누적 페이지</span>
+              <span class="stat-value" id="statPageCount">0 <span class="unit">쪽</span></span>
+            </div>
+          </div>
+
+          <!-- Controls: Search & Sort -->
+          <div class="controls-area">
+            <div class="search-box">
+              <i data-lucide="search" class="search-icon"></i>
+              <input type="text" id="inputSearch" placeholder="책 제목, 저자, 독후감 검색...">
+              <button id="btnClearSearch" class="btn-clear hidden">
+                <i data-lucide="x"></i>
+              </button>
+            </div>
+            
+            <div class="sort-box">
+              <label for="selectSort"><i data-lucide="arrow-up-down"></i> 정렬</label>
+              <select id="selectSort">
+                <option value="recent">최근 읽은 순</option>
+                <option value="titleAsc">제목 가나다순</option>
+                <option value="pageDesc">페이지 많은 순</option>
+              </select>
+            </div>
+            
+            <button id="btnAddBook" class="btn btn-accent">
+              <i data-lucide="plus"></i>
+              <span>새 책 추가</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Virtual Bookshelf Display -->
+        <div class="bookshelf-container" id="bookshelfContainer">
+          <!-- Shelves will be generated dynamically by JavaScript -->
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer-bar">
+      <p>&copy; 2026 Book Shelf Diary. Powered by HTML5 File System Access API.</p>
+    </footer>
+
+    <!-- MODAL 1: Add / Edit Book -->
+    <div id="bookModal" class="modal hidden">
+      <div class="modal-overlay"></div>
+      <div class="modal-container">
+        <header class="modal-header">
+          <h2 id="modalTitle">새 책 등록하기</h2>
+          <button id="btnCloseModal" class="btn-close">
+            <i data-lucide="x"></i>
+          </button>
+        </header>
+        
+        <form id="bookForm" class="modal-body" onsubmit="return false;">
+          <input type="hidden" id="editBookIndex" value="">
+          
+          <div class="form-grid">
+            <!-- Left Form Fields -->
+            <div class="form-inputs">
+              <div class="form-group">
+                <label for="bookTitleInput">책 제목 <span class="required">*</span></label>
+                <input type="text" id="bookTitleInput" required placeholder="책 제목을 정확히 입력해주세요.">
+              </div>
+              
+              <div class="form-group">
+                <label for="bookAuthorInput">저자 <span class="required">*</span></label>
+                <input type="text" id="bookAuthorInput" required placeholder="저자 이름을 입력해주세요.">
+              </div>
+              
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="bookPagesInput">페이지수 <span class="required">*</span></label>
+                  <input type="number" id="bookPagesInput" required min="1" placeholder="예: 250">
+                </div>
+                
+                <div class="form-group">
+                  <label for="bookReadPeriodInput">읽은 기간 <span class="required">*</span></label>
+                  <input type="text" id="bookReadPeriodInput" required placeholder="예: 2026.06.01 ~ 2026.06.10">
+                </div>
+              </div>
+              
+              <div class="form-group">
+                <label for="bookReviewInput">독후감 & 메모 <span class="required">*</span></label>
+                <textarea id="bookReviewInput" required rows="6" placeholder="이 책을 읽고 느낀 점이나 인상 깊었던 구절을 기록해보세요."></textarea>
+              </div>
+            </div>
+            
+            <!-- Right Cover Picker -->
+            <div class="cover-picker-area">
+              <label>책 표지 이미지 <span class="required">*</span></label>
+              
+              <!-- Cover Preview Box -->
+              <div class="cover-preview-wrapper">
+                <div id="coverPreview" class="cover-preview-card">
+                  <div class="cover-placeholder">
+                    <i data-lucide="image" class="placeholder-icon"></i>
+                    <span>도서명을 입력하고<br>표지를 검색/생성하세요</span>
+                  </div>
+                </div>
+              </div>
+              
+              <!-- Cover Acquisition Tabs -->
+              <div class="cover-tabs">
+                <button type="button" class="tab-btn active" data-tab="searchTab">인터넷 검색</button>
+                <button type="button" class="tab-btn" data-tab="canvasTab">감성 표지 생성</button>
+                <button type="button" class="tab-btn" data-tab="uploadTab">직접 업로드</button>
+              </div>
+              
+              <!-- Tab Contents -->
+              <div class="tab-contents">
+                <!-- Tab: Search Cover -->
+                <div id="searchTab" class="tab-content active">
+                  <div class="search-inline">
+                    <input type="text" id="coverSearchQuery" placeholder="도서명 또는 키워드">
+                    <button type="button" id="btnSearchCover" class="btn btn-secondary btn-sm">검색</button>
+                  </div>
+                  <div id="searchResultList" class="search-result-grid">
+                    <div class="search-info-text">도서명으로 검색 버튼을 눌러주세요. (Google & Open Library 기반)</div>
+                  </div>
+                </div>
+                
+                <!-- Tab: Custom Canvas Cover Generator -->
+                <div id="canvasTab" class="tab-content">
+                  <div class="canvas-customizer">
+                    <div class="custom-row">
+                      <label>배경 스타일</label>
+                      <div class="palette-grid">
+                        <button type="button" class="palette-color active" style="background-color: #e8d7c3;" data-color="#e8d7c3"></button>
+                        <button type="button" class="palette-color" style="background-color: #dbe5db;" data-color="#dbe5db"></button>
+                        <button type="button" class="palette-color" style="background-color: #e5dada;" data-color="#e5dada"></button>
+                        <button type="button" class="palette-color" style="background-color: #dae3e5;" data-color="#dae3e5"></button>
+                        <button type="button" class="palette-color" style="background-color: #e5dbd0;" data-color="#e5dbd0"></button>
+                        <button type="button" class="palette-color" style="background-color: #dedede;" data-color="#dedede"></button>
+                      </div>
+                    </div>
+                    
+                    <div class="custom-row">
+                      <label for="unsplashKeyword">감성 이미지 키워드 (Unsplash)</label>
+                      <div class="search-inline">
+                        <input type="text" id="unsplashKeyword" placeholder="예: nature, read, library, cozy">
+                        <button type="button" id="btnGenerateCanvasImage" class="btn btn-secondary btn-sm">배경 생성</button>
+                      </div>
+                      <span class="field-hint">키워드를 기반으로 감성적인 배경 이미지를 Unsplash에서 가져와 결합합니다. 비워둘 시 단색 파스텔 톤으로 생성됩니다.</span>
+                    </div>
+
+                    <div class="custom-row">
+                      <label for="unsplashAccessKey">Unsplash Access Key (선택)</label>
+                      <input type="password" id="unsplashAccessKey" placeholder="Access Key를 입력하세요">
+                      <span class="field-hint">API 키를 입력하면 매칭되는 정확한 감성 이미지를 고해상도로 무제한 매칭할 수 있습니다. <a href="https://unsplash.com/developers" target="_blank" style="color: var(--color-primary); text-decoration: underline;">Unsplash 개발자 센터</a>에서 무료로 발급받을 수 있으며, 브라우저에 안전하게 자동 저장됩니다.</span>
+                    </div>
+                    
+                    <button type="button" id="btnApplyCanvas" class="btn btn-primary btn-sm w-full">이 커버 적용하기</button>
+                  </div>
+                </div>
+                
+                <!-- Tab: Direct Upload -->
+                <div id="uploadTab" class="tab-content">
+                  <div class="file-upload-box">
+                    <i data-lucide="upload-cloud"></i>
+                    <span>이미지 파일을 드래그하거나 클릭하세요</span>
+                    <input type="file" id="coverFileInput" accept="image/*">
+                  </div>
+                  <div id="uploadedFileName" class="uploaded-file-name hidden">선택된 파일: <span></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <footer class="modal-footer">
+            <button type="button" id="btnCancelModal" class="btn btn-text">취소</button>
+            <button type="button" id="btnSubmitBook" class="btn btn-primary">저장하기</button>
+          </footer>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL 2: Book Details View -->
+    <div id="detailModal" class="modal hidden">
+      <div class="modal-overlay"></div>
+      <div class="modal-container detail-modal-container">
+        <button id="btnCloseDetailModal" class="btn-close floating-close">
+          <i data-lucide="x"></i>
+        </button>
+        
+        <div class="detail-book-layout">
+          <!-- Left side: Cover & Info -->
+          <div class="detail-left">
+            <div class="detail-cover-wrapper">
+              <img id="detailCoverImage" src="" alt="Book Cover" class="detail-cover">
+            </div>
+            
+            <div class="detail-metadata">
+              <div class="meta-item">
+                <i data-lucide="pen-tool"></i>
+                <div>
+                  <span class="meta-label">저자</span>
+                  <span class="meta-value" id="detailAuthor">저자명</span>
+                </div>
+              </div>
+              <div class="meta-item">
+                <i data-lucide="book-open"></i>
+                <div>
+                  <span class="meta-label">분량</span>
+                  <span class="meta-value" id="detailPages">0 쪽</span>
+                </div>
+              </div>
+              <div class="meta-item">
+                <i data-lucide="calendar"></i>
+                <div>
+                  <span class="meta-label">읽은 기간</span>
+                  <span class="meta-value" id="detailReadPeriod">기간</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Right side: Title & Review -->
+          <div class="detail-right">
+            <header class="detail-header">
+              <h2 id="detailTitle">책 제목</h2>
+              <div class="detail-actions">
+                <button id="btnEditBook" class="btn btn-outline btn-sm">
+                  <i data-lucide="edit-3"></i> 수정
+                </button>
+                <button id="btnDeleteBook" class="btn btn-danger btn-sm">
+                  <i data-lucide="trash-2"></i> 삭제
+                </button>
+              </div>
+            </header>
+            
+            <div class="detail-review-section">
+              <h3>독후감 & 메모</h3>
+              <div class="review-text-container">
+                <p id="detailReview">독후감 내용이 여기에 표시됩니다.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="hiddenCanvas" style="display: none;"></canvas>
+  <script src="app.js"></script>
+</body>
+</html>
